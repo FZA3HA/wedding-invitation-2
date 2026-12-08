@@ -1,80 +1,140 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Guestbook moderation</title>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>إدارة دفتر التهاني — Omar &amp; Sara</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Kalam:wght@300;400;700&display=swap" rel="stylesheet">
 <style>
-body{font-family:system-ui,Arial,sans-serif;margin:24px;background:#faf8f1;color:#3a2c22}
-h1{margin:0 0 6px;font-size:22px;color:#7c5d49}
-p.note{margin:0 0 16px;color:#8a7868;font-size:13px}
-button{padding:9px 14px;border:0;border-radius:8px;background:#7c5d49;color:#fff;cursor:pointer;font-size:13px}
+body{font-family:'Kalam',system-ui,Arial,sans-serif;margin:0;padding:24px;background:#fbf9ed;color:#4a3a2c}
+.wrap{max-width:760px;margin:0 auto}
+h1{margin:0 0 2px;font-size:27px;color:#7c5d49}
+.sub{margin:0 0 18px;color:#9a8878;font-size:14px}
+.note{background:#fff;border:1px solid #e3d6c4;border-radius:14px;padding:14px 18px;font-size:14px;line-height:1.9;margin:0 0 18px}
+.note b{color:#7c5d49}
+#bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+button{font-family:inherit;font-size:15px;padding:9px 20px;border:0;border-radius:10px;background:#7c5d49;color:#fff;cursor:pointer}
 button.ghost{background:#e3d6c4;color:#4a3a2c}
+button:disabled{opacity:.6;cursor:default}
+#st{margin:6px 0 14px;color:#8a7868;font-size:14px;min-height:22px}
 .ge{background:#fff;border:1px solid #e3d6c4;border-radius:14px;padding:12px 16px;margin:10px 0}
-.ge b{display:block;color:#7c5d49}
-.ge p{margin:6px 0;white-space:pre-wrap;word-break:break-word}
-.ge small{display:block;color:#8a7868;margin-bottom:8px}
-.del{background:#a33;padding:5px 12px;font-size:12px}
-#st{color:#6a4a3a;margin:10px 0;font-size:13px}
-#bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-</style></head><body>
-<h1>Guestbook moderation</h1>
-<p class="note">Messages are stored in the shared guestbook used by the invitation. Deleting here removes the message for everyone.</p>
-<div id="bar">
-  <button id="refresh" type="button">Refresh</button>
-  <button id="export" class="ghost" type="button">Export JSON</button>
+.ge b{display:block;color:#7c5d49;font-size:17px}
+.ge p{margin:4px 0 10px;white-space:pre-wrap;word-break:break-word;line-height:1.8}
+.ge small{display:block;color:#a5968a;margin-bottom:8px;font-size:12px}
+.del{background:#a34a3a;font-size:13px;padding:5px 16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>إدارة دفتر التهاني</h1>
+<p class="sub">Omar &amp; Sara — الصفحة دي خاصة بيك انت بس</p>
+
+<div class="note">
+<b>مهم:</b> الصفحة دي مش متحطوطة في أي لينك جوه الدعوة، فمحدش من الضيوف بيشوفها. أي رسالة ليها زرار <b>حذف</b>، والحذف بيتمسح من عند كل الناس.
+<br>
+<b>تحديث:</b> بيجيب أحدث الرسايل من السيرفر (دوس عليه لو حد كتب رسالة وانت فاتح الصفحة).
+<br>
+<b>نسخة احتياطية:</b> بينزّل كل الرسايل على جهازك كملف JSON.
 </div>
-<p id="st">Loading...</p>
+
+<div id="bar">
+  <button id="refresh" type="button">تحديث</button>
+  <button id="export" class="ghost" type="button">نسخة احتياطية</button>
+</div>
+<p id="st">جاري التحميل...</p>
 <div id="list"></div>
+</div>
+
 <script>
-var API='https://api.restful-api.dev/objects/ff808181a2289a8e01a257df57390363';
+var TP='https://api.telegra.ph/';
+var TP_PATH='Omar--Sara--Guestbook-12-08';
+var TP_TOKEN='5d03844a2c907ac547124625322c68060847dc5e0c2934cb46bda4ab2c55';
+var TP_TITLE='Omar & Sara — Guestbook';
 var st=document.getElementById('st'),list=document.getElementById('list');
 var cache=[];
 
+function fmt(iso){
+  try{
+    return new Date(iso).toLocaleString('ar-EG',{day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit'});
+  }catch(_){return '';}
+}
+
 function render(arr){
   list.textContent='';
-  if(!arr.length){st.textContent='No messages.';return;}
-  st.textContent=arr.length+' message'+(arr.length===1?'':'s');
+  if(!arr.length){
+    st.textContent='مفيش رسايل لسه. أول ما حد يكتب رسالة من الدعوة هتظهر هنا — دوس تحديث.';
+    return;
+  }
+  st.textContent=arr.length===1?'رسالة واحدة':(arr.length+' رسالة');
   arr.forEach(function(e){
     var d=document.createElement('div');d.className='ge';
     var x=document.createElement('b');x.textContent=e.name;
+    var t=document.createElement('small');t.textContent=fmt(e.created_at)+' · id='+e.id;
     var p=document.createElement('p');p.textContent=e.message;
-    var t=document.createElement('small');
-    try{t.textContent=new Date(e.created_at).toLocaleString()}catch(_){}
-    t.textContent=(t.textContent||'')+' · id='+e.id;
-    var del=document.createElement('button');del.className='del';del.type='button';del.textContent='Delete';
+    var del=document.createElement('button');del.className='del';del.type='button';del.textContent='حذف';
     del.addEventListener('click',function(){
-      if(!confirm('Delete this message for everyone?'))return;
-      del.disabled=true;st.textContent='Deleting...';
+      if(!confirm('تحذف الرسالة دي للكل؟'))return;
+      del.disabled=true;st.textContent='جاري الحذف...';
       var next=cache.filter(function(v){return String(v.id)!==String(e.id)});
-      save(next).then(function(){cache=next;render(next);})
-        .catch(function(){st.textContent='Delete failed. Try again.';del.disabled=false;});
+      putShared(next).then(function(){
+        cache=next;render(next);
+      }).catch(function(){
+        st.textContent='الحذف فشل. جرّب تاني.';
+        del.disabled=false;
+      });
     });
-    d.appendChild(x);d.appendChild(t);d.appendChild(p);d.appendChild(del);list.appendChild(d);
+    d.appendChild(x);d.appendChild(t);d.appendChild(p);d.appendChild(del);
+    list.appendChild(d);
   });
 }
 
-function save(arr){
-  return fetch(API,{method:'PUT',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({name:'omar-sara-guestbook',data:{messages:arr.slice(0,200)}})
-  }).then(function(r){if(!r.ok)throw 0;});
+function getShared(){
+  return fetch(TP+'getPage/'+TP_PATH+'?return_content=true&t='+Date.now(),{cache:'no-store'})
+    .then(function(r){return r.json();})
+    .then(function(o){
+      if(!o||!o.ok)throw 0;
+      var nodes=(o.result&&o.result.content)||[],pre=null;
+      for(var i=0;i<nodes.length;i++){if(nodes[i]&&nodes[i].tag==='pre'){pre=nodes[i];break;}}
+      var txt=(pre&&pre.children&&pre.children[0])||'[]';
+      var arr=JSON.parse(txt);
+      return Array.isArray(arr)?arr:[];
+    });
+}
+
+function putShared(arr){
+  var body=new URLSearchParams();
+  body.set('access_token',TP_TOKEN);
+  body.set('title',TP_TITLE);
+  body.set('author_name','Omar & Sara');
+  body.set('content',JSON.stringify([{tag:'pre',children:[JSON.stringify(arr.slice(0,100))]}]));
+  return fetch(TP+'editPage/'+TP_PATH,{method:'POST',body:body})
+    .then(function(r){return r.json();})
+    .then(function(o){if(!o||!o.ok)throw 0;});
 }
 
 function load(){
-  st.textContent='Loading...';
-  fetch(API+'?t='+Date.now(),{cache:'no-store'})
-    .then(function(r){if(!r.ok)throw 0;return r.json();})
-    .then(function(o){
-      cache=(o&&o.data&&Array.isArray(o.data.messages))?o.data.messages:[];
-      cache.sort(function(a,b){return String(b.created_at||'').localeCompare(String(a.created_at||''))});
-      render(cache);
-    })
-    .catch(function(){st.textContent='Could not load the guestbook.';});
+  st.textContent='جاري التحميل...';
+  getShared().then(function(arr){
+    arr.sort(function(a,b){return String(b.created_at||'').localeCompare(String(a.created_at||''))});
+    cache=arr;render(arr);
+  }).catch(function(){
+    st.textContent='مش قادر يجيب الرسايل دلوقتي. جرّب تحديث تاني بعد شوية.';
+  });
 }
 
 document.getElementById('refresh').addEventListener('click',load);
 document.getElementById('export').addEventListener('click',function(){
+  if(!cache.length){st.textContent='مفيش رسايل تنزّلها.';return;}
   var blob=new Blob([JSON.stringify(cache,null,2)],{type:'application/json'});
-  var a=document.createElement('a');a.href=URL.createObjectURL(blob);
-  a.download='guestbook-omar-sara.json';document.body.appendChild(a);a.click();
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='guestbook-omar-sara.json';
+  document.body.appendChild(a);a.click();
   setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1000);
 });
 load();
-</script></body></html>
+</script>
+</body>
+</html>

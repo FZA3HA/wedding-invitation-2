@@ -236,14 +236,18 @@ pg.addEventListener('pointerdown',function(e){if(e.target.closest&&e.target.clos
 </script><script>(function(){
 var f=document.getElementById('gbf'),n=document.getElementById('gbn'),m=document.getElementById('gbm'),c=document.getElementById('gbc'),s=document.getElementById('gbs'),l=document.getElementById('gbl'),b=document.getElementById('gbb');
 var KEY='wedding-invitation-2-guestbook';
-/* Shared guestbook store (public JSON endpoint, no login). */
-var API='https://api.restful-api.dev/objects/ff808181a2289a8e01a257df57390363';
+/* Shared guestbook store (Telegraph page, no login, works from any device). */
+var TP='https://api.telegra.ph/';
+var TP_PATH='Omar--Sara--Guestbook-12-08';
+var TP_TOKEN='5d03844a2c907ac547124625322c68060847dc5e0c2934cb46bda4ab2c55';
+var TP_TITLE='Omar & Sara — Guestbook';
+var MAX=100;
 var LINK=/(https?:|www\.|\.com|\.net|\.org|\.io|\.me|\.co\b|\.ly|\.app|\.link|\.eg|@|\/\/)/i;
 
 m.addEventListener('input',function(){c.textContent=m.value.length+' / 300'});
 
 function readLocal(){try{var a=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(a)?a:[]}catch(_){return []}}
-function writeLocal(a){try{localStorage.setItem(KEY,JSON.stringify(a.slice(0,200)))}catch(_){}}
+function writeLocal(a){try{localStorage.setItem(KEY,JSON.stringify(a.slice(0,MAX)))}catch(_){}}
 
 function render(list){
   list=(list||[]).slice().sort(function(x,y){return String(y.created_at||'').localeCompare(String(x.created_at||''))});
@@ -257,31 +261,33 @@ function render(list){
     d.appendChild(x);d.appendChild(p);d.appendChild(t);l.appendChild(d);});
 }
 
-function merge(shared,local){
-  var map={},out=[];
-  (shared||[]).concat(local||[]).forEach(function(e){
-    if(!e||!e.message)return;
-    var k=String(e.id||(e.name+'|'+e.created_at+'|'+e.message));
-    if(!map[k]){map[k]=1;out.push(e);}
-  });
-  return out.sort(function(x,y){return String(y.created_at||'').localeCompare(String(x.created_at||''))}).slice(0,200);
+function getShared(){
+  return fetch(TP+'getPage/'+TP_PATH+'?return_content=true&t='+Date.now(),{cache:'no-store'})
+    .then(function(r){return r.json();})
+    .then(function(o){
+      if(!o||!o.ok)throw 0;
+      var nodes=(o.result&&o.result.content)||[],pre=null;
+      for(var i=0;i<nodes.length;i++){if(nodes[i]&&nodes[i].tag==='pre'){pre=nodes[i];break;}}
+      var txt=(pre&&pre.children&&pre.children[0])||'[]';
+      var arr=JSON.parse(txt);
+      return Array.isArray(arr)?arr:[];
+    });
 }
 
-function getShared(){
-  return fetch(API+'?t='+Date.now(),{cache:'no-store'}).then(function(r){
-    if(!r.ok)throw 0;return r.json();
-  }).then(function(o){
-    return (o&&o.data&&Array.isArray(o.data.messages))?o.data.messages:[];
-  });
-}
 function putShared(list){
-  return fetch(API,{method:'PUT',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({name:'omar-sara-guestbook',data:{messages:list.slice(0,200)}})
-  }).then(function(r){if(!r.ok)throw 0;});
+  var body=new URLSearchParams();
+  body.set('access_token',TP_TOKEN);
+  body.set('title',TP_TITLE);
+  body.set('author_name','Omar & Sara');
+  body.set('content',JSON.stringify([{tag:'pre',children:[JSON.stringify(list.slice(0,MAX))]}]));
+  return fetch(TP+'editPage/'+TP_PATH,{method:'POST',body:body})
+    .then(function(r){return r.json();})
+    .then(function(o){if(!o||!o.ok)throw 0;});
 }
 
 function load(){
   getShared().then(function(shared){
+    shared=shared.slice(0,MAX);
     render(shared);writeLocal(shared);
   }).catch(function(){
     var local=readLocal();if(local.length)render(local);
@@ -296,10 +302,10 @@ f.addEventListener('submit',function(ev){
   b.disabled=true;s.textContent='Sending...';
   var msg={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),name:N,message:M,created_at:new Date().toISOString()};
   getShared().then(function(shared){
-    var list=shared.slice();
-    list.unshift(msg);
+    var list=shared.slice();list.unshift(msg);
     return putShared(list).then(function(){return list;});
   }).then(function(list){
+    list=list.slice(0,MAX);
     writeLocal(list);render(list);
     n.value='';m.value='';c.textContent='0 / 300';
     s.textContent='Thank you! Your message is in the guestbook.';
