@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guestbook admin</title>
+<style>
+body{font-family:system-ui,Arial,sans-serif;margin:24px;background:#faf8f1;color:#333}
+h1{margin-bottom:8px}
+#pw{padding:10px;font-size:15px;width:240px;max-width:100%;border:1px solid #ccc;border-radius:8px}
+button{padding:9px 14px;margin-left:6px;border:0;border-radius:8px;background:#7c5d49;color:#fff;cursor:pointer}
+.ge{background:#fff;border:1px solid #e3d6c4;border-radius:14px;padding:12px 16px;margin:10px 0}
+.ge b{display:block;color:#7c5d49}
+.ge p{margin:6px 0;white-space:pre-wrap;word-break:break-word}
+.ge small{display:block;color:#8a7868;margin-bottom:8px}
+.del{background:#a33;padding:5px 12px;font-size:12px;margin-left:0}
+#st{color:#6a4a3a;margin:10px 0}
+</style></head><body>
+<h1>Guestbook admin</h1>
+<p id="modeNote">Enter admin password to view &amp; delete messages.</p>
+<input id="pw" type="password" placeholder="Admin password">
+<button id="loginBtn" type="button">Unlock</button>
+<p id="st"></p>
+<div id="list"></div>
+<script>
+/* Modes:
+   - localStorage (default when SB_URL/SB_KEY are empty): view/delete THIS browser's messages only.
+   - Supabase shared: read via anon key; delete via /api/delete-message (Vercel) + service_role + ADMIN_PASSWORD. */
+var SB_URL='';    /* https://YOUR-PROJECT.supabase.co */
+var SB_KEY='';    /* anon key */
+var LOCAL_KEY='wedding-invitation-2-guestbook';
+var shared=!!(SB_URL&&SB_KEY);
+var H={apikey:SB_KEY,Authorization:'Bearer '+SB_KEY};
+var pw=document.getElementById('pw'),st=document.getElementById('st'),list=document.getElementById('list');
+document.getElementById('loginBtn').addEventListener('click',load);
+
+function render(arr){
+  list.textContent='';
+  if(!arr.length){st.textContent='No messages.';return;}
+  st.textContent='';
+  arr.forEach(function(e){
+    var d=document.createElement('div');d.className='ge';
+    var x=document.createElement('b');x.textContent=e.name;
+    var p=document.createElement('p');p.textContent=e.message;
+    var t=document.createElement('small');
+    try{t.textContent=new Date(e.created_at).toLocaleString()}catch(_){}
+    t.textContent=(t.textContent||'')+' · id='+e.id;
+    var del=document.createElement('button');del.className='del';del.textContent='Delete';del.type='button';
+    del.addEventListener('click',function(){ delMsg(e.id); });
+    d.appendChild(x);d.appendChild(t);d.appendChild(p);d.appendChild(del);list.appendChild(d);
+  });
+}
+
+function loadLocal(){
+  var a=[];try{a=JSON.parse(localStorage.getItem(LOCAL_KEY)||'[]')}catch(_){} render(a);
+}
+
+function loadShared(){
+  st.textContent='Loading...';
+  fetch(SB_URL+'/rest/v1/guestbook?select=id,name,message,created_at&order=created_at.desc&limit=200',{headers:H})
+   .then(function(r){return r.json()}).then(function(a){ if(!Array.isArray(a)){st.textContent='No messages or read denied.';return;} render(a); })
+   .catch(function(){st.textContent='Could not load.';});
+}
+
+function load(){
+  list.textContent=''; st.textContent='';
+  if(!shared){ loadLocal(); return; }
+  if(!pw.value){st.textContent='Enter admin password.';return;}
+  loadShared();
+}
+
+function delMsg(id){
+  if(!shared){
+    var a=[];try{a=JSON.parse(localStorage.getItem(LOCAL_KEY)||'[]')}catch(_){}
+    a=a.filter(function(e){return String(e.id)!==String(id);});
+    try{localStorage.setItem(LOCAL_KEY,JSON.stringify(a))}catch(_){}
+    loadLocal(); return;
+  }
+  st.textContent='Deleting...';
+  fetch('/api/delete-message',{method:'POST',headers:{'Content-Type':'application/json','x-admin-password':pw.value},body:JSON.stringify({id:id})})
+   .then(function(r){ if(!r.ok) throw 0; loadShared(); })
+   .catch(function(){st.textContent='Delete failed.';});
+}
+</script></body></html>
