@@ -294,6 +294,24 @@ function load(){
   });
 }
 
+function delay(ms){return new Promise(function(r){setTimeout(r,ms)})}
+
+function submitShared(msg,attempt){
+  attempt=attempt||0;
+  return getShared().then(function(shared){
+    var list=(shared||[]).filter(function(x){return x&&x.message});
+    if(!list.some(function(x){return x.id===msg.id}))list.unshift(msg);
+    list=list.slice(0,MAX);
+    return delay(Math.random()*350).then(function(){return putShared(list)}).then(function(){
+      return delay(900);
+    }).then(getShared).then(function(check){
+      if(check.some(function(x){return x.id===msg.id}))return check;
+      if(attempt>=3)throw new Error('lost');
+      return submitShared(msg,attempt+1);
+    });
+  });
+}
+
 f.addEventListener('submit',function(ev){
   ev.preventDefault();
   var N=n.value.trim().slice(0,40),M=m.value.trim().slice(0,300);
@@ -301,10 +319,7 @@ f.addEventListener('submit',function(ev){
   if(LINK.test(N)||LINK.test(M)){s.textContent='Links and email addresses are not allowed.';return;}
   b.disabled=true;s.textContent='Sending...';
   var msg={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),name:N,message:M,created_at:new Date().toISOString()};
-  getShared().then(function(shared){
-    var list=shared.slice();list.unshift(msg);
-    return putShared(list).then(function(){return list;});
-  }).then(function(list){
+  submitShared(msg).then(function(list){
     list=list.slice(0,MAX);
     writeLocal(list);render(list);
     n.value='';m.value='';c.textContent='0 / 300';
