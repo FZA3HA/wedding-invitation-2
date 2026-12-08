@@ -1,40 +1,37 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Guestbook admin</title>
+<title>Guestbook moderation</title>
 <style>
-body{font-family:system-ui,Arial,sans-serif;margin:24px;background:#faf8f1;color:#333}
-h1{margin-bottom:8px}
-#pw{padding:10px;font-size:15px;width:240px;max-width:100%;border:1px solid #ccc;border-radius:8px}
-button{padding:9px 14px;margin-left:6px;border:0;border-radius:8px;background:#7c5d49;color:#fff;cursor:pointer}
+body{font-family:system-ui,Arial,sans-serif;margin:24px;background:#faf8f1;color:#3a2c22}
+h1{margin:0 0 6px;font-size:22px;color:#7c5d49}
+p.note{margin:0 0 16px;color:#8a7868;font-size:13px}
+button{padding:9px 14px;border:0;border-radius:8px;background:#7c5d49;color:#fff;cursor:pointer;font-size:13px}
+button.ghost{background:#e3d6c4;color:#4a3a2c}
 .ge{background:#fff;border:1px solid #e3d6c4;border-radius:14px;padding:12px 16px;margin:10px 0}
 .ge b{display:block;color:#7c5d49}
 .ge p{margin:6px 0;white-space:pre-wrap;word-break:break-word}
 .ge small{display:block;color:#8a7868;margin-bottom:8px}
-.del{background:#a33;padding:5px 12px;font-size:12px;margin-left:0}
-#st{color:#6a4a3a;margin:10px 0}
+.del{background:#a33;padding:5px 12px;font-size:12px}
+#st{color:#6a4a3a;margin:10px 0;font-size:13px}
+#bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 </style></head><body>
-<h1>Guestbook admin</h1>
-<p id="modeNote">Enter admin password to view &amp; delete messages.</p>
-<input id="pw" type="password" placeholder="Admin password">
-<button id="loginBtn" type="button">Unlock</button>
-<p id="st"></p>
+<h1>Guestbook moderation</h1>
+<p class="note">Messages are stored in the shared guestbook used by the invitation. Deleting here removes the message for everyone.</p>
+<div id="bar">
+  <button id="refresh" type="button">Refresh</button>
+  <button id="export" class="ghost" type="button">Export JSON</button>
+</div>
+<p id="st">Loading...</p>
 <div id="list"></div>
 <script>
-/* Modes:
-   - localStorage (default when SB_URL/SB_KEY are empty): view/delete THIS browser's messages only.
-   - Supabase shared: read via anon key; delete via /api/delete-message (Vercel) + service_role + ADMIN_PASSWORD. */
-var SB_URL='';    /* https://YOUR-PROJECT.supabase.co */
-var SB_KEY='';    /* anon key */
-var LOCAL_KEY='wedding-invitation-2-guestbook';
-var shared=!!(SB_URL&&SB_KEY);
-var H={apikey:SB_KEY,Authorization:'Bearer '+SB_KEY};
-var pw=document.getElementById('pw'),st=document.getElementById('st'),list=document.getElementById('list');
-document.getElementById('loginBtn').addEventListener('click',load);
+var API='https://api.restful-api.dev/objects/ff808181a2289a8e01a257df57390363';
+var st=document.getElementById('st'),list=document.getElementById('list');
+var cache=[];
 
 function render(arr){
   list.textContent='';
   if(!arr.length){st.textContent='No messages.';return;}
-  st.textContent='';
+  st.textContent=arr.length+' message'+(arr.length===1?'':'s');
   arr.forEach(function(e){
     var d=document.createElement('div');d.className='ge';
     var x=document.createElement('b');x.textContent=e.name;
@@ -42,40 +39,42 @@ function render(arr){
     var t=document.createElement('small');
     try{t.textContent=new Date(e.created_at).toLocaleString()}catch(_){}
     t.textContent=(t.textContent||'')+' · id='+e.id;
-    var del=document.createElement('button');del.className='del';del.textContent='Delete';del.type='button';
-    del.addEventListener('click',function(){ delMsg(e.id); });
+    var del=document.createElement('button');del.className='del';del.type='button';del.textContent='Delete';
+    del.addEventListener('click',function(){
+      if(!confirm('Delete this message for everyone?'))return;
+      del.disabled=true;st.textContent='Deleting...';
+      var next=cache.filter(function(v){return String(v.id)!==String(e.id)});
+      save(next).then(function(){cache=next;render(next);})
+        .catch(function(){st.textContent='Delete failed. Try again.';del.disabled=false;});
+    });
     d.appendChild(x);d.appendChild(t);d.appendChild(p);d.appendChild(del);list.appendChild(d);
   });
 }
 
-function loadLocal(){
-  var a=[];try{a=JSON.parse(localStorage.getItem(LOCAL_KEY)||'[]')}catch(_){} render(a);
-}
-
-function loadShared(){
-  st.textContent='Loading...';
-  fetch(SB_URL+'/rest/v1/guestbook?select=id,name,message,created_at&order=created_at.desc&limit=200',{headers:H})
-   .then(function(r){return r.json()}).then(function(a){ if(!Array.isArray(a)){st.textContent='No messages or read denied.';return;} render(a); })
-   .catch(function(){st.textContent='Could not load.';});
+function save(arr){
+  return fetch(API,{method:'PUT',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:'omar-sara-guestbook',data:{messages:arr.slice(0,200)}})
+  }).then(function(r){if(!r.ok)throw 0;});
 }
 
 function load(){
-  list.textContent=''; st.textContent='';
-  if(!shared){ loadLocal(); return; }
-  if(!pw.value){st.textContent='Enter admin password.';return;}
-  loadShared();
+  st.textContent='Loading...';
+  fetch(API+'?t='+Date.now(),{cache:'no-store'})
+    .then(function(r){if(!r.ok)throw 0;return r.json();})
+    .then(function(o){
+      cache=(o&&o.data&&Array.isArray(o.data.messages))?o.data.messages:[];
+      cache.sort(function(a,b){return String(b.created_at||'').localeCompare(String(a.created_at||''))});
+      render(cache);
+    })
+    .catch(function(){st.textContent='Could not load the guestbook.';});
 }
 
-function delMsg(id){
-  if(!shared){
-    var a=[];try{a=JSON.parse(localStorage.getItem(LOCAL_KEY)||'[]')}catch(_){}
-    a=a.filter(function(e){return String(e.id)!==String(id);});
-    try{localStorage.setItem(LOCAL_KEY,JSON.stringify(a))}catch(_){}
-    loadLocal(); return;
-  }
-  st.textContent='Deleting...';
-  fetch('/api/delete-message',{method:'POST',headers:{'Content-Type':'application/json','x-admin-password':pw.value},body:JSON.stringify({id:id})})
-   .then(function(r){ if(!r.ok) throw 0; loadShared(); })
-   .catch(function(){st.textContent='Delete failed.';});
-}
+document.getElementById('refresh').addEventListener('click',load);
+document.getElementById('export').addEventListener('click',function(){
+  var blob=new Blob([JSON.stringify(cache,null,2)],{type:'application/json'});
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='guestbook-omar-sara.json';document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1000);
+});
+load();
 </script></body></html>
